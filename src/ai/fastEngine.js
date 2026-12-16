@@ -355,3 +355,53 @@ export function evaluateMoves(s, c, moves, n, w, out) {
     out[i] = -evaluateFor(scratch, 1 - c, w);
   }
 }
+
+// ---- threats ---------------------------------------------------------------
+
+const GAIN = { placed: 1, territory: 1, oppSpace: 0 };
+const threatMoves = new Int32Array(4000);
+const threatValues = new Float64Array(4000);
+
+// The moves with which `c`, if it were to move now, would gain at least `min`
+// squares by claiming and capturing (the piece's own squares not counted), best
+// first: [{ p, gain }].
+export function findThreats(s, c, min) {
+  const n = legalPlacements(s, c, threatMoves);
+  evaluateMoves(s, c, threatMoves, n, GAIN, threatValues);
+  const before = evaluateFor(s, c, GAIN);
+  const { list } = TABLES[c];
+  const found = [];
+  for (let i = 0; i < n; i++) {
+    const p = threatMoves[i];
+    const gain = threatValues[i] - before - SIZE_OF[list[p].type];
+    if (gain >= min) found.push({ p, gain });
+  }
+  return found.sort((a, b) => b.gain - a.gain);
+}
+
+// What `c` gains by placement p, as in findThreats; 0 if it is not legal.
+export function gainOf(s, c, p) {
+  if (!isLegal(s, c, p)) return 0;
+  const before = evaluateFor(s, c, GAIN);
+  scratch.set(s);
+  play(scratch, c, p);
+  return evaluateFor(scratch, c, GAIN) - before - SIZE_OF[TABLES[c].list[p].type];
+}
+
+// The squares a threat needs: where the piece goes and what it would claim.
+// Only a move that uses one of them can take the threat away directly.
+export function threatArea(s, c, p) {
+  scratch.set(s);
+  play(scratch, c, p);
+  const area = new Int32Array(4);
+  for (let w = 0; w < 4; w++) {
+    area[w] = TABLES[c].mask[p * 4 + w] | (scratch[TER + 4 * c + w] & ~s[TER + 4 * c + w]);
+  }
+  return area;
+}
+
+export function usesArea(c, p, area) {
+  const m = TABLES[c].mask;
+  const o = p * 4;
+  return ((m[o] & area[0]) | (m[o + 1] & area[1]) | (m[o + 2] & area[2]) | (m[o + 3] & area[3])) !== 0;
+}

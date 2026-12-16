@@ -96,3 +96,42 @@ test('evaluateMoves matches evaluating each move after playing it', () => {
     }
   }
 });
+
+test('findThreats and threatArea match playing every reply', () => {
+  const buf = new Int32Array(4000);
+  let threatsSeen = 0;
+  for (let game = 0; game < 40; game++) {
+    const rng = makeRng(game + 300);
+    const slow = initialState();
+    applyMove(slow, 'light', rng.pick(cathedralMoves(slow)));
+    let c = 1;
+    for (let ply = 0; ply < 14; ply++) {
+      const color = fast.COLORS[c];
+      const opp = fast.COLORS[1 - c];
+      const s = fast.fromSnapshot(slow);
+      const threats = fast.findThreats(s, 1 - c, 3);
+      const squares = (st, k) => st.board.owner.flat().filter((o, i) => o === k && !st.board.cells.flat()[i]).length;
+      const lead = (st) => squares(st, opp) - squares(st, color) + scoreStock(st.stock[color]) - scoreStock(st.stock[opp]);
+      const want = [];
+      for (const m of buildingMoves(slow, opp)) {
+        const after = cloneState(slow);
+        applyMove(after, opp, m);
+        const gain = lead(after) - lead(slow) - m.cells.length;
+        if (gain >= 3) want.push(`${key(m)}=${gain}`);
+      }
+      const list = fast.TABLES[1 - c].list;
+      const name = (p) => key({ ...list[p], pieceId: fast.TYPES[list[p].type] });
+      assert.deepEqual(threats.map((t) => `${name(t.p)}=${t.gain}`).sort(), want.sort());
+      threats.forEach((t) => assert.equal(fast.gainOf(s, 1 - c, t.p), t.gain));
+      threatsSeen += threats.length;
+
+      const n = fast.legalPlacements(s, c, buf);
+      if (!n) break;
+      const played = fast.TABLES[c].list[buf[rng.int(n)]];
+      const move = buildingMoves(slow, color).find((m) => key(m) === key({ ...played, pieceId: fast.TYPES[played.type] }));
+      applyMove(slow, color, move);
+      c = 1 - c;
+    }
+  }
+  assert.ok(threatsSeen > 50, `${threatsSeen} threats`);
+});

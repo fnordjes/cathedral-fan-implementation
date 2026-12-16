@@ -13,6 +13,7 @@ import { makeRng } from './rng.js';
 
 const BUFFER = 4000; // more than one colour's placements
 const EVAL_SCALE = 15;
+const MIN_THREAT = 3; // squares; smaller gains are not worth a special look
 
 // Piece types grouped by size, largest first.
 const BY_SIZE = [...new Set(fast.SIZE_OF)]
@@ -23,6 +24,8 @@ export function fastMctsAgent({
   timeMs = 1000, // stop after this long...
   simulations = Infinity, // ...or after this many playouts
   topK = 15,
+  blockers = 4, // extra moves per node that take away the opponent's best threat
+  blockAfter = 30, // visits before a node below the root looks for them
   cPuct = 1.5,
   priorTau = 0.4,
   marginScale = 8, // a playout counts as tanh(margin / marginScale); 0: win/draw/loss
@@ -37,6 +40,7 @@ export function fastMctsAgent({
   const moves = new Int32Array(BUFFER);
   const values = new Float64Array(BUFFER);
   const play = new Int32Array(fast.STATE_SIZE);
+  const after = new Int32Array(fast.STATE_SIZE);
 
   // Result for light: +1 / 0 / -1, or graded by the margin.
   function result(s) {
@@ -86,7 +90,7 @@ export function fastMctsAgent({
     }
   }
 
-  const makeNode = (state, toMove) => ({ state, toMove, moves: null, P: null, N: null, W: null, children: null, total: 0 });
+  const makeNode = (state, toMove) => ({ state, toMove, moves: null, v: null, P: null, N: null, W: null, children: null, total: 0, blocked: false });
 
   function expand(node) {
     const { state, toMove } = node;
@@ -104,14 +108,62 @@ export function fastMctsAgent({
       keep.splice(at, 0, { p: moves[i], v });
       if (keep.length > topK) keep.pop();
     }
-    const q = keep.map((k) => Math.tanh(k.v / EVAL_SCALE));
-    const exps = q.map((v) => Math.exp((v - q[0]) / priorTau));
-    const sum = exps.reduce((a, b) => a + b, 0);
     node.moves = keep.map((k) => k.p);
-    node.P = exps.map((e) => e / sum);
+    node.v = keep.map((k) => k.v);
+    setPriors(node);
     node.N = new Array(keep.length).fill(0);
     node.W = new Array(keep.length).fill(0);
     node.children = new Array(keep.length).fill(null);
+  }
+
+  function setPriors(node) {
+    const q = node.v.map((v) => Math.tanh(v / EVAL_SCALE));
+    const top = Math.max(...q);
+    const exps = q.map((v) => Math.exp((v - top) / priorTau));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    node.P = exps.map((e) => e / sum);
+  }
+
+  // The greedy formula rates the board right after a move, so it gives nothing
+  // for stopping the opponent's next claim or capture, and such moves often miss
+  // the topK. Add the best of them, so the search can weigh blocking against
+  // claiming; it still decides by the playouts.
+  function addBlockers(node) {
+    node.blocked = true;
+    const { state, toMove } = node;
+    const opp = 1 - toMove;
+    const threats = fast.findThreats(state, opp, MIN_THREAT);
+    if (!threats.length) return;
+    const area = fast.threatArea(state, opp, threats[0].p);
+    const n = fast.legalPlacements(state, toMove, moves);
+    let m = 0;
+    for (let i = 0; i < n; i++) if (fast.usesArea(toMove, moves[i], area)) moves[m++] = moves[i];
+    fast.evaluateMoves(state, toMove, moves, m, weights, values);
+    const found = [];
+    for (let i = 0; i < m; i++) {
+      after.set(state);
+      fast.play(after, toMove, moves[i]);
+      let left = 0; // the opponent's best gain that remains
+      for (const t of threats) {
+        if (left >= t.gain) break;
+        left = Math.max(left, fast.gainOf(after, opp, t.p));
+      }
+      const saved = threats[0].gain - left;
+      if (saved >= MIN_THREAT - 1) found.push({ p: moves[i], v: values[i] + saved + rng() * 1e-6 });
+    }
+    found.sort((a, b) => b.v - a.v);
+    let added = 0;
+    for (const { p, v } of found) {
+      if (added === blockers) break;
+      if (node.moves.includes(p)) continue;
+      node.moves.push(p);
+      node.v.push(v);
+      node.N.push(0);
+      node.W.push(0);
+      node.children.push(null);
+      added++;
+    }
+    if (added) setPriors(node);
   }
 
   function select(node) {
@@ -144,6 +196,7 @@ export function fastMctsAgent({
         light = playout(node.state, node.toMove);
         break;
       }
+      if (blockers && !node.blocked && (node === root || node.total >= blockAfter)) addBlockers(node);
       const a = select(node);
       nodes.push(node);
       edges.push(a);
@@ -175,6 +228,7 @@ export function fastMctsAgent({
       do simulate(root);
       while (++sims < simulations && performance.now() < end);
       this.lastSimulations = sims;
+      this.lastShortlist = root.moves.slice(); // placements searched, for tests and analysis
 
       let best = -1;
       let bestScore = -Infinity;
