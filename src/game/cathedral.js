@@ -22,12 +22,17 @@ import {
   scoreStock,
   initialStock,
 } from './logic.js';
-import { pieceOrientations } from './pieces.js';
+import { pieceOrientations, ROSTER } from './pieces.js';
 
 // Player id <-> colour. Player '0' is Light (places the Cathedral first);
 // player '1' is Dark (makes the first building move).
 export const PLAYER_COLOR = { 0: 'light', 1: 'dark' };
 export const COLOR_PLAYER = { light: '0', dark: '1' };
+
+// Move arguments come straight from the client, so check them before they index
+// the board or the piece tables: an exception inside a move would take down the
+// whole game server, not just reject the move.
+const areIntegers = (...values) => values.every(Number.isInteger);
 
 function resolveOrientation(pieceId, color, orientationIndex) {
   const orients = pieceOrientations(pieceId, color);
@@ -58,6 +63,7 @@ export const Cathedral = {
         placeCathedral: ({ G, playerID }, orientationIndex, ox, oy) => {
           if (playerID !== '0') return INVALID_MOVE;
           if (G.cathedralPlaced) return INVALID_MOVE;
+          if (!areIntegers(orientationIndex, ox, oy)) return INVALID_MOVE;
           const shape = resolveOrientation('cathedral', 'light', orientationIndex);
           if (!shape) return INVALID_MOVE;
           const cells = absoluteCells(shape, ox, oy);
@@ -94,6 +100,8 @@ export const Cathedral = {
         placePiece: ({ G, playerID }, pieceId, instance, orientationIndex, ox, oy) => {
           const color = PLAYER_COLOR[playerID];
           if (!color) return INVALID_MOVE;
+          if (!Object.hasOwn(ROSTER, pieceId)) return INVALID_MOVE;
+          if (!areIntegers(orientationIndex, ox, oy)) return INVALID_MOVE;
 
           const shape = resolveOrientation(pieceId, color, orientationIndex);
           if (!shape) return INVALID_MOVE;
