@@ -60,3 +60,76 @@ test('the server accepts moves and drops every other client action', async () =>
     server.kill(running);
   }
 });
+
+// Each of these once ended the server process (an exception in boardgame.io's
+// socket handlers is an unhandled rejection) or got past its checks.
+const move = (type, args, playerID = '0') => ({ type: 'MAKE_MOVE', payload: { type, args, playerID } });
+const opening = move('placeCathedral', [0, 4, 4]);
+const unprintable = { toString: 1 }; // throws when used as a string or property key
+const HOSTILE = {
+  'a move name inherited from Object': [['update', move('toString', []), 0, 'm', '0']],
+  'a move name that is not a string': [['update', move(unprintable, []), 0, 'm', '0']],
+  'an object as a coordinate': [['update', move('placeCathedral', [0, 4, unprintable]), 0, 'm', '0']],
+  'move arguments that are not a list': [['update', move('placeCathedral', unprintable), 0, 'm', '0']],
+  'an object as a piece ID': [
+    ['update', opening, 0, 'm', '0'],
+    ['update', move('placePiece', [unprintable, 0, 0, 0, 0], '1'), 1, 'm', '1'],
+  ],
+  'an object as the state ID': [['update', opening, unprintable, 'm', '0']],
+  'an object as the match ID': [['sync', unprintable, null, ''], ['update', opening, 0, unprintable, '0'], ['chat', unprintable, { sender: '0' }]],
+  'an object as the player ID': [['sync', 'm', unprintable, ''], ['update', opening, 0, 'm', unprintable]],
+  'a different player in the action': [['update', move('placeCathedral', [0, 4, 4], unprintable), 0, 'm', '0']],
+  'a seat named __proto__': [['sync', 'm', '__proto__']],
+  'a second match on the same socket': [['sync', 'a', null, ''], ['sync', 'b', null, '']],
+  'a match for three players': [
+    ['sync', 'three', null, '', 3],
+    ['update', opening, 0, 'three', '0'],
+    ['update', move('placePiece', ['tavern', 0, 0, 0, 0], '1'), 1, 'three', '1'],
+  ],
+};
+
+for (const [name, messages] of Object.entries(HOSTILE)) {
+  test(`the server survives ${name}`, async () => {
+    const server = bgioServer.Server({ games: [Cathedral], origins: [] });
+    allowOnlyMoves(server, Cathedral.name);
+    const running = await server.run(0);
+    const url = `http://127.0.0.1:${running.appServer.address().port}/cathedral`;
+    const connect = async () => {
+      const socket = io(url, { transports: ['websocket'], forceNew: true });
+      await once(socket, 'connect');
+      return socket;
+    };
+    const sync = async (socket, ...args) => {
+      const reply = once(socket, 'sync', { signal: AbortSignal.timeout(3000) });
+      socket.emit('sync', ...args);
+      return (await reply)[1];
+    };
+    const sockets = [];
+    try {
+      const good = await connect();
+      sockets.push(good);
+      await sync(good, 'm', null, '', 2);
+
+      const bad = await connect();
+      sockets.push(bad);
+      for (const message of messages) bad.emit(...message);
+      await new Promise((r) => setTimeout(r, 100));
+      bad.close();
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Players can still join and play, also in a match the sender touched.
+      const later = await connect();
+      sockets.push(later);
+      const { state } = await sync(later, 'a', '0', '', 2);
+      assert.equal(state.ctx.numPlayers, 2);
+      const update = once(later, 'update', { signal: AbortSignal.timeout(3000) });
+      later.emit('update', opening, 0, 'a', '0');
+      assert.equal((await update)[1].ctx.phase, 'main');
+      assert.equal({}.isConnected, undefined, 'Object.prototype is untouched');
+    } finally {
+      delete Object.prototype.isConnected;
+      for (const s of sockets) s.close();
+      server.kill(running);
+    }
+  });
+}

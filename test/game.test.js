@@ -103,3 +103,17 @@ test('malformed move arguments are rejected instead of throwing', () => {
   client.moves.placePiece('tavern', 0, 0, 0, 0);
   assert.equal(client.getState().G.placedCount.dark, 1);
 });
+
+test('buildings can be placed in browsers without Object.hasOwn', () => {
+  const { hasOwn } = Object;
+  delete Object.hasOwn;
+  try {
+    const client = Client({ game: Cathedral, numPlayers: 2, debug: false });
+    client.start();
+    client.moves.placeCathedral(0, 4, 4);
+    client.moves.placePiece('tavern', 0, 0, 0, 0);
+    assert.equal(client.getState().G.placedCount.dark, 1);
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', { value: hasOwn, writable: true, configurable: true });
+  }
+});

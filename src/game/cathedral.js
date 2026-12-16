@@ -33,6 +33,8 @@ export const COLOR_PLAYER = { light: '0', dark: '1' };
 // the board or the piece tables: an exception inside a move would take down the
 // whole game server, not just reject the move.
 const areIntegers = (...values) => values.every(Number.isInteger);
+// Not Object.hasOwn: this also runs in browsers that do not have it yet.
+const isPieceId = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ROSTER, id);
 
 function resolveOrientation(pieceId, color, orientationIndex) {
   const orients = pieceOrientations(pieceId, color);
@@ -100,7 +102,7 @@ export const Cathedral = {
         placePiece: ({ G, playerID }, pieceId, instance, orientationIndex, ox, oy) => {
           const color = PLAYER_COLOR[playerID];
           if (!color) return INVALID_MOVE;
-          if (!Object.hasOwn(ROSTER, pieceId)) return INVALID_MOVE;
+          if (!isPieceId(pieceId)) return INVALID_MOVE;
           if (!areIntegers(orientationIndex, ox, oy)) return INVALID_MOVE;
 
           const shape = resolveOrientation(pieceId, color, orientationIndex);
