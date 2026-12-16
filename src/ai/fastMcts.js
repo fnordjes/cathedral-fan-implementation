@@ -50,15 +50,16 @@ export function fastMctsAgent({
   }
 
   // A random placement of the largest piece size that still fits, or -1. Own
-  // territory can wait, since the opponent cannot build there. Playouts that
-  // waste it early make a large claim look almost worthless.
+  // territory can wait, since the opponent cannot build there: it is used only
+  // once no piece of any size fits in shared space. Playouts that use it earlier
+  // misjudge the race for the last shared gaps and the worth of a claim.
   function bigMove(s, c) {
     const { first } = fast.TABLES[c];
+    let own = -1; // for the largest size that fits only in our own territory
     for (const group of BY_SIZE) {
       let total = 0;
       for (const type of group) if (fast.countOf(s, c, type)) total += first[type + 1] - first[type];
       if (!total) continue;
-      let own = -1; // a legal placement in our own territory, if nothing better turns up
       for (let t = 0; t < 12; t++) {
         let k = rng.int(total);
         for (const type of group) {
@@ -66,10 +67,7 @@ export function fastMctsAgent({
           const len = first[type + 1] - first[type];
           if (k < len) {
             const p = first[type] + k;
-            if (fast.isLegal(s, c, p)) {
-              if (!sharedFirst || !fast.usesOwnTerritory(s, c, p)) return p;
-              own = p;
-            }
+            if (fast.isLegal(s, c, p) && !(sharedFirst && fast.usesOwnTerritory(s, c, p))) return p;
             break;
           }
           k -= len;
@@ -77,15 +75,15 @@ export function fastMctsAgent({
       }
       let n = 0;
       for (const type of group) n = fast.legalOfType(s, c, type, moves, n);
-      if (n && sharedFirst) {
-        let shared = 0;
-        for (let i = 0; i < n; i++) if (!fast.usesOwnTerritory(s, c, moves[i])) moves[shared++] = moves[i];
-        if (shared) return moves[rng.int(shared)];
-        return own >= 0 ? own : moves[rng.int(n)];
-      }
-      if (n) return moves[rng.int(n)];
+      if (!n) continue;
+      if (!sharedFirst) return moves[rng.int(n)];
+      const any = moves[rng.int(n)];
+      let shared = 0;
+      for (let i = 0; i < n; i++) if (!fast.usesOwnTerritory(s, c, moves[i])) moves[shared++] = moves[i];
+      if (shared) return moves[rng.int(shared)];
+      if (own < 0) own = any;
     }
-    return -1;
+    return own;
   }
 
   function playout(state, toMove) {

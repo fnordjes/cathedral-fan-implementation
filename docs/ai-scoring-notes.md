@@ -227,6 +227,36 @@ last. The bot had two blind spots:
 - Not solved: replayed from two of the three human games, the bot still let the
   corner go in most tries (2 of 6 and 0 of 6 blocked it).
 
+## Experiment: saving own territory (2026-12-16)
+
+`mcts-fast` often builds in its own safe territory while shared space is left
+(about 1 in 5 of the moves where it has both choices). Three changes against the
+version before, alternating colours:
+
+- `sharedAll`: playouts fill shared space with pieces of every size before they
+  touch own territory. Until now only pieces of the same size were compared.
+- `ownCost`: a candidate move into own territory is rated 2 squares lower.
+- `holdOwn`: no such candidates at all while a shared move exists.
+
+| Match | W-L-D | Avg margin |
+|---|---|---|
+| 0.4 s, 112 games: no change (control) | 52-43-17 | +0.41 ±0.79 |
+| ownCost | 53-47-12 | +0.19 ±0.71 |
+| holdOwn | 50-40-22 | +0.53 ±0.76 |
+| sharedAll | 58-39-15 | +1.22 ±0.85 |
+| ownCost + sharedAll | 61-35-16 | +1.46 ±0.86 |
+| holdOwn + sharedAll | 59-39-14 | +1.13 ±0.82 |
+| 1 s, 224 fresh games: sharedAll (now the default) | 122-85-17 | +0.83 ±0.55 |
+| 1 s, same games: ownCost + sharedAll | 128-72-24 | +1.34 ±0.53 |
+| 1 s, 224 fresh games: the final, tidied code | 126-81-17 | +1.05 ±0.56 |
+
+- The habit itself hardly costs anything: `holdOwn` removes it and gains nothing
+  measurable. With `sharedAll` the bot still does it as often.
+- What helps is that playouts judge the race for the last shared gaps better.
+- As Light the final code went 27-75-10 (-2.03), as Dark 99-6-7 (+4.13). Against
+  greedy it won 55-1 over 56 games.
+- `ownCost` on top of `sharedAll` is not settled; the difference is within the noise.
+
 ## How to measure changes
 
 What worked for the `topK` change (commit aee3019):
