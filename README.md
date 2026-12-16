@@ -48,7 +48,7 @@ machines (point the client at the server via `VITE_SERVER`).
 
 ## Running it
 
-Requires Node 18+.
+Requires Node 22+.
 
 ```bash
 npm install
@@ -81,6 +81,16 @@ play. Anyone can also **spectate** a running match from the lobby.
 > every match — in-progress games, the lobby list and players' seat credentials.
 > Players then need to create and join a new match. A vs-computer game is lost
 > the same way when you reload the page or click New game.
+
+To play from a second machine on your network, let the dev server listen on all
+interfaces and allow that address on the game server (replace `192.168.1.10` with
+the address of the machine running both):
+
+```bash
+CATHEDRAL_ORIGINS=http://192.168.1.10:5173 npm run server
+npm run client -- --host
+# then open http://192.168.1.10:5173 on both machines
+```
 
 To point the client at a remote server:
 
