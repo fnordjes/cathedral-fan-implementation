@@ -3,7 +3,7 @@ import { pieceOrientations, PIECE_NAMES, ROSTER, pieceSize } from '../game/piece
 import { canPlaceCells } from '../game/logic.js';
 import { buildingMoves, cathedralMoves } from '../ai/moves.js';
 import { PLAYER_COLOR } from '../game/cathedral.js';
-import { buildLog, squaresLabel } from './moveLog.js';
+import { buildLog, gameText, moveText, playersText, squaresLabel } from './moveLog.js';
 
 const SIZE = 10;
 const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
@@ -129,6 +129,28 @@ export default function CathedralBoard({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Log the game to the browser console, for copying: each move as it is played,
+  // and the whole game as one block when it ends.
+  const logged = useRef({ moves: 0, over: false });
+  useEffect(() => {
+    const history = G.history || [];
+    const log = logged.current;
+    const nameOf = (seat) => {
+      if (aiMode) return seat === aiColor ? `computer (${aiLabel})` : 'you';
+      const name = matchData?.find((p) => String(p.id) === seat)?.name || 'open seat';
+      return seat === playerID ? `${name} (you)` : name;
+    };
+    const players = { light: nameOf('0'), dark: nameOf('1') };
+    if (history.length < log.moves) Object.assign(log, { moves: 0, over: false }); // another match
+    if (log.moves === 0 && history.length > 0) console.log(playersText(players));
+    for (const row of buildLog(history).reverse().slice(log.moves)) console.log(moveText(row));
+    log.moves = history.length;
+    if (ctx.gameover && !log.over) {
+      log.over = true;
+      console.log(`Game over. The whole game:\n\n${gameText(history, players, ctx.gameover)}`);
+    }
+  }, [G.history, ctx.gameover]); // eslint-disable-line
 
   // Local AI opponent. It runs in a Web Worker so a slow search (MCTS) does
   // not freeze the page. One worker per board, i.e. per game.

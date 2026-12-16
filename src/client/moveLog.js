@@ -17,6 +17,31 @@ export function squaresLabel(cells) {
   return from === to ? from : `${from}–${to}`;
 }
 
+const squareName = ([x, y]) => `${COLS[x]}${y + 1}`;
+
+// One move as a line of text, e.g. "2. Dark Inn A1–B2 [A1 A2 B2]". The squares
+// in brackets make it exact: a bounding box alone does not give the rotation.
+export function moveText(row) {
+  const captures = row.captures.map((c) => `, captured ${c.name}`).join('');
+  return `${row.n}. ${row.who} ${row.piece} ${row.where} [${row.cells.map(squareName).join(' ')}]${captures}`;
+}
+
+// A whole game as text: the players, every move in order and the result.
+// `players` is { light, dark }; `gameover` is ctx.gameover, if any.
+export function gameText(history, players, gameover) {
+  const lines = [playersText(players), ...buildLog(history).reverse().map(moveText)];
+  if (gameover) {
+    const winner = gameover.draw ? 'Draw' : `${gameover.winner === '0' ? 'Light' : 'Dark'} wins`;
+    const s = gameover.scores;
+    lines.push(s ? `${winner} (squares left: Light ${s.light}, Dark ${s.dark})` : winner);
+  }
+  return lines.join('\n');
+}
+
+export function playersText(players) {
+  return `Cathedral: Light = ${players.light}, Dark = ${players.dark}`;
+}
+
 // Turn G.history into display rows, newest first. Each capture is resolved to
 // the cells the captured piece occupied, found from the move that placed it.
 export function buildLog(history) {

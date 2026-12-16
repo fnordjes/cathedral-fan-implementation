@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bgioClient from 'boardgame.io/dist/cjs/client.js';
 import { Cathedral } from '../src/game/cathedral.js';
-import { buildLog, squaresLabel } from '../src/client/moveLog.js';
+import { gameText, buildLog, squaresLabel } from '../src/client/moveLog.js';
 import { cathedralMoves, buildingMoves, PLAYER_COLOR } from '../src/ai/moves.js';
 import { makeRng } from '../src/ai/rng.js';
 
@@ -83,4 +83,22 @@ test('buildLog: captures name the piece and point at the squares it occupied', (
     });
   });
   assert.ok(checked > 0);
+});
+
+test('gameText gives players, exact squares, captures and the result', () => {
+  const history = [
+    { color: 'neutral', pieceId: 'cathedral', cells: [[4, 4], [3, 5], [4, 5], [5, 5], [4, 6], [4, 7]] },
+    { color: 'dark', pieceId: 'inn', instance: 0, cells: [[0, 0], [0, 1], [1, 1]], captured: [] },
+    { color: 'light', pieceId: 'tavern', instance: 1, cells: [[9, 9]], captured: [{ kind: 'building', color: 'dark', pieceId: 'inn', instance: 0 }] },
+  ];
+  assert.equal(
+    gameText(history, { light: 'you', dark: 'computer (MCTS)' }, { winner: '0', scores: { light: 0, dark: 4 } }),
+    [
+      'Cathedral: Light = you, Dark = computer (MCTS)',
+      '1. Light Cathedral D5–F8 [E5 D6 E6 F6 E7 E8]',
+      '2. Dark Inn A1–B2 [A1 A2 B2]',
+      "3. Light Tavern J10 [J10], captured Dark's Inn",
+      'Light wins (squares left: Light 0, Dark 4)',
+    ].join('\n'),
+  );
 });
