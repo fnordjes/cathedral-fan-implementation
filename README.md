@@ -34,6 +34,8 @@ src/
     tfBackend.js   Auto-selects @tensorflow/tfjs-node (native) or tfjs (pure JS)
     neuralNet.js   TensorFlow.js value net + NeuralAgent (+ JSON save/load)
     mcts.js        Monte Carlo Tree Search (heuristic / rollout modes; browser-safe)
+    fastEngine.js  Bitboard copy of the rules for search (tested against logic.js)
+    fastMcts.js    Time-limited MCTS on fastEngine.js; the browser's MCTS opponent
     mctsNet.js     Value-network MCTS (Node only, needs TensorFlow)
     train.js       Self-play trainer
     tournament.js  Local agent-vs-agent harness
@@ -66,7 +68,7 @@ npm run dev
 Then open <http://localhost:5173>. The client opens in **Play vs computer** mode —
 a fully local game against the computer that needs no server at all (pick your
 side, Dark or Light, and an opponent: **Greedy**, which is fast, or **MCTS**, the
-stronger `mcts-r` search). Switch to **Play online** in the header
+much stronger `mcts-fast` search, which thinks for a second per move). Switch to **Play online** in the header
 to use the lobby: open it in **two** browser windows (or two machines), create a
 match, have each player join a seat (Light = player 0, Dark = player 1), and
 play. Anyone can also **spectate** a running match from the lobby.
@@ -244,6 +246,15 @@ and exact terminal scoring handled inside the search):
   of ~1,900 legal moves at most one playout. Over 60 games at 80 sims vs greedy:
   without pruning 44–15–1 (+0.7 squares), with K=5 48–10–2 (+3.9).
 
+- **`mcts-fast`** — the `mcts-r` method on a bitboard engine
+  (`fastEngine.js`), searching for a set time (`--time`, default 1000 ms) or a
+  set number of playouts (`--sims`). One second is roughly 1,000–3,500 playouts in
+  the opening and middle game on a 2017 workstation, against 80 for `mcts-r`. It
+  also keeps 15 candidates per step and scores playouts by the margin. Over 112
+  games at 2,000 playouts: 90–16–6 vs `mcts-r` (+7.5 squares), 106–6–0 vs greedy
+  (+8.8). `fastEngine.js` repeats the rules of `logic.js`; a test plays random
+  games through both, so change them together.
+
 Ideas for a stronger scoring formula (shape fit, capture threats, usable
 territory) and colour-balance measurements are collected in
 [docs/ai-scoring-notes.md](docs/ai-scoring-notes.md).
@@ -251,6 +262,7 @@ territory) and colour-balance measurements are collected in
 ```bash
 npm run tournament -- mcts-h greedy 20 --sims 60
 npm run tournament -- mcts greedy 10 --sims 80      # value-net MCTS
+npm run tournament -- mcts-fast mcts-r 20 --time 500
 npm run netbot -- play --agentA mcts-h --agentB greedy --sims 80
 ```
 

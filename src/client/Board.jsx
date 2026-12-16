@@ -86,7 +86,7 @@ export default function CathedralBoard({
   aiColor = null, // '0' or '1' => that seat is played by the local AI
   humanColor = null, // colour the human controls in AI mode
   aiMoves = null, // move dispatcher for the AI seat (its own client)
-  aiOpponent = 'greedy', // which agent the worker runs: 'greedy' | 'mcts-r'
+  aiOpponent = 'greedy', // which agent the worker runs: 'greedy' | 'mcts-fast'
   aiLabel = 'greedy', // shown in the status line
 }) {
   const aiMode = !!aiColor;
