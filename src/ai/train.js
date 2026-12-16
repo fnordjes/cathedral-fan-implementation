@@ -2,11 +2,15 @@
 //
 //   node src/ai/train.js [--iters 3] [--games 30] [--epochs 6]
 //                        [--epsilon 0.25] [--opponent self|greedy] [--out src/ai/model]
+//                        [--seed <n>]
 //
 // Each iteration plays self-play games (moves chosen by the current network with
 // epsilon-greedy exploration), labels every visited position with the final game
 // outcome from that side's perspective (+1 / 0 / -1), trains the network on that
 // data, saves it, and reports its win-rate vs the greedy heuristic.
+//
+// Each run draws a random seed and logs it, so training further on a saved model
+// plays new games; pass --seed to repeat a run's games.
 //
 // Defaults are modest so a run finishes in a few minutes with pure-JS tfjs.
 // Increase --iters/--games for a stronger net (see README).
@@ -14,12 +18,11 @@
 import * as tf from '@tensorflow/tfjs';
 import path from 'node:path';
 import { playGame } from './simulate.js';
-import { encode, INPUT_DIM } from './features.js';
 import { makeAgent } from './agents.js';
-import { createModel, saveModel, loadModel, modelExists, neuralAgent } from './neuralNet.js';
+import { createModel, saveModel, loadModel, modelExists, neuralAgent, encoderFor } from './neuralNet.js';
 
 function parseArgs(argv) {
-  const a = { iters: 3, games: 30, epochs: 6, epsilon: 0.25, opponent: 'self', out: 'src/ai/model', seed: 1, evalGames: 12 };
+  const a = { iters: 3, games: 30, epochs: 6, epsilon: 0.25, opponent: 'self', out: 'src/ai/model', seed: Math.floor(Math.random() * 2 ** 31), evalGames: 12 };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, '');
     const v = argv[i + 1];
@@ -33,6 +36,7 @@ function parseArgs(argv) {
 
 async function collectGame(model, opts, seed) {
   const samples = [];
+  const encode = encoderFor(model);
   const onDecision = (state, color) => samples.push({ f: encode(state, color), color });
   let light, dark;
   if (opts.opponent === 'greedy-self') {
@@ -84,13 +88,14 @@ async function main() {
     }
 
     const n = data.length;
-    const X = new Float32Array(n * INPUT_DIM);
+    const inputDim = model.inputs[0].shape[1];
+    const X = new Float32Array(n * inputDim);
     const Y = new Float32Array(n);
     data.forEach((s, i) => {
-      X.set(s.f, i * INPUT_DIM);
+      X.set(s.f, i * inputDim);
       Y[i] = s.y;
     });
-    const xs = tf.tensor2d(X, [n, INPUT_DIM]);
+    const xs = tf.tensor2d(X, [n, inputDim]);
     const ys = tf.tensor2d(Y, [n, 1]);
     const h = await model.fit(xs, ys, { epochs: opts.epochs, batchSize: 64, shuffle: true, verbose: 0 });
     xs.dispose();
