@@ -40,6 +40,7 @@ src/
     train.js       Self-play trainer
     tournament.js  Local agent-vs-agent harness
     netbot.js      Run agents THROUGH the live server (SocketIO)
+    analyze.js     Analyse a logged game: best moves, threats, solved endgames
 test/            Unit + integration tests (node:test).
 ```
 
@@ -292,6 +293,23 @@ variance), not a decisive win. The implementation is correct and scales: with
 `@tensorflow/tfjs-node` (much faster net eval) and/or a few hundred simulations,
 search depth — and strength — go up. The cleanest path to a strong bot is more
 simulations plus a stronger value net (more self-play), feeding each other.
+
+### Analysing your own games
+
+The browser console (F12) logs every game. Copy it into a text file, delete the
+moves after the position you want to look at, and run:
+
+```bash
+npm run analyze -- game.txt                            # best moves for the side to move
+npm run analyze -- game.txt --time 120 --move "A3 A4 B4"  # only look at this move
+npm run analyze -- game.txt --replies                  # solved endgames: which replies hold
+```
+
+It prints the best moves it found, what each one gains, and the largest claim or
+capture each side threatens afterwards. It is an alpha-beta search, separate from
+the MCTS opponents. Early in the game it looks only a few moves ahead at the
+best-rated moves, so treat its scores as estimates. Once few moves are left it
+searches all of them to the end and says "solved".
 
 ## Implementation note (boardgame.io imports)
 
