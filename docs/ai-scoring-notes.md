@@ -198,6 +198,35 @@ average margin with its 95% range, alternating colours, 112 games per row:
 - Re-tuning greedy's territory and oppSpace weights (16 combinations) found
   nothing better: the best of them lost 440-480-80 over 1000 fresh games.
 
+## Experiment: stopping the opponent's claims (2026-12-16)
+
+A person beat `mcts-fast` three times as Light with the same plan: fence off a
+corner of 14 to 17 squares with one cheap piece around move 7 to 9, then fill it
+last. The bot had two blind spots:
+
+- **The shortlist.** The greedy formula rewards a player's own claims, but not
+  stopping the opponent's next one, so blocks rarely made the top 15. Up to 4
+  moves that cut the opponent's best claim or capture are now added
+  (`blockers`).
+- **The playouts.** They built in their own territory early, although it is safe
+  and can wait, so a large claim looked almost worthless. They now fill shared
+  space first (`sharedFirst`).
+
+1 s per move on both sides, alternating colours, 224 games per row:
+
+| Match | W-L-D | Avg margin |
+|---|---|---|
+| blockers vs neither | 114-82-28 | +1.29 ±0.61 |
+| fresh games: blockers vs neither | 106-88-30 | +0.63 ±0.58 |
+| both vs blockers only | 129-77-18 | +2.15 ±0.58 |
+| fresh games: both vs blockers only | 137-63-24 | +2.12 ±0.56 |
+| both vs neither | 158-45-21 | +3.04 ±0.52 |
+
+- Dark's edge stays large: with both changes the bot won 109-3 as Dark against
+  the version with neither, and 49-42-21 as Light.
+- Not solved: replayed from two of the three human games, the bot still let the
+  corner go in most tries (2 of 6 and 0 of 6 blocked it).
+
 ## How to measure changes
 
 What worked for the `topK` change (commit aee3019):

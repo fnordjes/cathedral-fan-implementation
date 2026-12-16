@@ -20,6 +20,7 @@ test('the fast engine agrees with logic.js on every position of random games', (
   let captures = 0;
   let cathedralCaptures = 0;
   let claims = 0;
+  let ownTerritory = 0;
   for (let game = 0; game < 300; game++) {
     const rng = makeRng(game + 1);
     const slow = initialState();
@@ -34,6 +35,12 @@ test('the fast engine agrees with logic.js on every position of random games', (
       const fastKeys = Array.from(buf.subarray(0, n), (p) => `${fast.TYPES[table[p].type]}/${table[p].oi}/${table[p].ox}/${table[p].oy}`);
       assert.deepEqual(fastKeys.slice().sort(), moves.map(key).sort());
       assert.equal(fast.canMove(s, c), moves.length > 0);
+      const slowMoves = new Map(moves.map((m) => [key(m), m]));
+      fastKeys.forEach((k, i) => {
+        const inOwn = slowMoves.get(k).cells.some(([x, y]) => slow.board.owner[y][x] === color);
+        assert.equal(fast.usesOwnTerritory(s, c, buf[i]), inOwn);
+        if (inOwn) ownTerritory++;
+      });
 
       // Prefer moves near the player's own walls now and then: random play
       // alone closes few pockets.
@@ -69,7 +76,7 @@ test('the fast engine agrees with logic.js on every position of random games', (
     }
   }
   // The comparison is only worth something if the hard rules came up.
-  assert.ok(captures > 50 && cathedralCaptures > 5 && claims > 500, JSON.stringify({ captures, cathedralCaptures, claims }));
+  assert.ok(captures > 50 && cathedralCaptures > 5 && claims > 500 && ownTerritory > 500, JSON.stringify({ captures, cathedralCaptures, claims, ownTerritory }));
 });
 
 test('evaluateMoves matches evaluating each move after playing it', () => {
@@ -95,4 +102,43 @@ test('evaluateMoves matches evaluating each move after playing it', () => {
       c = fast.nextMover(s, c);
     }
   }
+});
+
+test('findThreats and threatArea match playing every reply', () => {
+  const buf = new Int32Array(4000);
+  let threatsSeen = 0;
+  for (let game = 0; game < 40; game++) {
+    const rng = makeRng(game + 300);
+    const slow = initialState();
+    applyMove(slow, 'light', rng.pick(cathedralMoves(slow)));
+    let c = 1;
+    for (let ply = 0; ply < 14; ply++) {
+      const color = fast.COLORS[c];
+      const opp = fast.COLORS[1 - c];
+      const s = fast.fromSnapshot(slow);
+      const threats = fast.findThreats(s, 1 - c, 3);
+      const squares = (st, k) => st.board.owner.flat().filter((o, i) => o === k && !st.board.cells.flat()[i]).length;
+      const lead = (st) => squares(st, opp) - squares(st, color) + scoreStock(st.stock[color]) - scoreStock(st.stock[opp]);
+      const want = [];
+      for (const m of buildingMoves(slow, opp)) {
+        const after = cloneState(slow);
+        applyMove(after, opp, m);
+        const gain = lead(after) - lead(slow) - m.cells.length;
+        if (gain >= 3) want.push(`${key(m)}=${gain}`);
+      }
+      const list = fast.TABLES[1 - c].list;
+      const name = (p) => key({ ...list[p], pieceId: fast.TYPES[list[p].type] });
+      assert.deepEqual(threats.map((t) => `${name(t.p)}=${t.gain}`).sort(), want.sort());
+      threats.forEach((t) => assert.equal(fast.gainOf(s, 1 - c, t.p), t.gain));
+      threatsSeen += threats.length;
+
+      const n = fast.legalPlacements(s, c, buf);
+      if (!n) break;
+      const played = fast.TABLES[c].list[buf[rng.int(n)]];
+      const move = buildingMoves(slow, color).find((m) => key(m) === key({ ...played, pieceId: fast.TYPES[played.type] }));
+      applyMove(slow, color, move);
+      c = 1 - c;
+    }
+  }
+  assert.ok(threatsSeen > 50, `${threatsSeen} threats`);
 });

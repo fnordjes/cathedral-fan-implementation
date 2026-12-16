@@ -261,8 +261,9 @@ and exact terminal scoring handled inside the search):
   (`fastEngine.js`), searching for a set time (`--time`, default 1000 ms) or a
   set number of playouts (`--sims`). One second is roughly 1,000–3,500 playouts in
   the opening and middle game on a 2017 workstation, against 80 for `mcts-r`. It
-  also keeps 15 candidates per step and scores playouts by the margin. Over 112
-  games at 2,000 playouts: 90–16–6 vs `mcts-r` (+7.5 squares), 106–6–0 vs greedy
+  also keeps 15 candidates per step, adds up to 4 moves that block the opponent's
+  next claim or capture, and scores playouts by the margin. Before the blocking
+  moves were added, over 112 games at 2,000 playouts: 90–16–6 vs `mcts-r` (+7.5 squares), 106–6–0 vs greedy
   (+8.8). `fastEngine.js` repeats the rules of `logic.js`; a test plays random
   games through both, so change them together.
 
