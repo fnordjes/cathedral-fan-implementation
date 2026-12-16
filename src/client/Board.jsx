@@ -94,6 +94,8 @@ export default function CathedralBoard({
   const myColor = humanColor || PLAYER_COLOR[playerID] || null; // null => spectator
   const phase = ctx.phase;
   const isCathedralPhase = phase === 'placeCathedral';
+  // During the opening Light can only place the Cathedral, so it stays selected.
+  const mustPlaceCathedral = isCathedralPhase && myColor === 'light';
   // Whose turn input is enabled for: framework `isActive` online, else our own
   // turn check in local AI mode.
   const myActive = aiMode
@@ -133,15 +135,21 @@ export default function CathedralBoard({
   const workerRef = useRef(null);
   const reqId = useRef(0);
   const [aiError, setAiError] = useState(null);
+  const [aiAttempt, setAiAttempt] = useState(0); // bumped to retry with a new worker
+  // Random per board, so the computer plays differently each game.
+  const [aiSeed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   useEffect(() => {
     if (!aiColor) return undefined;
     const w = new Worker(new URL('./aiWorker.js', import.meta.url), { type: 'module' });
     workerRef.current = w;
+    // Fires when the worker cannot be loaded or crashes; no reply comes then.
+    w.onerror = (e) => setAiError(e.message || 'could not start');
+    w.onmessageerror = () => setAiError('unreadable reply');
     return () => {
       w.terminate();
       workerRef.current = null;
     };
-  }, [aiColor]);
+  }, [aiColor, aiAttempt]);
 
   // When it's the AI seat's turn, ask the worker for a move and play it via
   // the AI seat's client. A request is abandoned if the turn changes or the
@@ -184,7 +192,7 @@ export default function CathedralBoard({
     worker.postMessage({
       id,
       agent: aiOpponent,
-      seed: 1,
+      seed: aiSeed,
       state,
       color: opening ? 'light' : color,
       phase: opening ? 'placeCathedral' : 'main',
@@ -196,7 +204,7 @@ export default function CathedralBoard({
       worker.removeEventListener('message', onMessage);
     };
     // eslint-disable-next-line
-  }, [aiOpponent, aiColor, ctx.currentPlayer, ctx.turn, ctx.phase, ctx.gameover]);
+  }, [aiOpponent, aiColor, ctx.currentPlayer, ctx.turn, ctx.phase, ctx.gameover, aiAttempt]);
 
   const selColor = selected === 'cathedral' ? 'light' : myColor || 'light';
   const selId = selected === 'cathedral' ? 'cathedral' : selected?.id;
@@ -238,8 +246,13 @@ export default function CathedralBoard({
     setHover(null);
   }
 
+  function retryAi() {
+    setAiError(null);
+    setAiAttempt((n) => n + 1);
+  }
+
   function selectPiece(id) {
-    if (!myColor) return;
+    if (!myColor || mustPlaceCathedral) return;
     if (!G.stock[myColor].some((p) => p.id === id)) return;
     setSelected({ id });
     setOrientation(0);
@@ -254,7 +267,7 @@ export default function CathedralBoard({
   if (ctx.gameover) {
     turnMsg = 'Game over';
   } else if (aiMode && currentColor === aiColorName) {
-    turnMsg = 'Computer is thinking…';
+    turnMsg = aiError ? 'Computer has stopped' : 'Computer is thinking…';
   } else if (isCathedralPhase) {
     turnMsg = 'Light places the Cathedral';
   } else {
@@ -282,6 +295,7 @@ export default function CathedralBoard({
           {aiMode ? (
             <span className={`conn ${aiError ? 'bad' : 'ok'}`}>
               {aiError ? `● computer error: ${aiError}` : `● vs computer (${aiLabel})`}
+              {aiError && <button onClick={retryAi}>Try again</button>}
             </span>
           ) : (
             <span className={`conn ${isConnected ? 'ok' : 'bad'}`}>
@@ -366,7 +380,7 @@ export default function CathedralBoard({
                   <button
                     key={id}
                     className={`tray-piece ${isSel ? 'sel' : ''} ${count === 0 ? 'empty' : ''}`}
-                    disabled={count === 0}
+                    disabled={count === 0 || mustPlaceCathedral}
                     onClick={() => selectPiece(id)}
                     title={PIECE_NAMES[id]}
                   >

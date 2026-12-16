@@ -192,6 +192,8 @@ body {
 .howto { margin-top: 18px; }
 
 /* ---------- Lobby (boardgame.io default component) tweaks ---------- */
+/* Lobby marks the sections that should not show with this class but ships no CSS. */
+.lobby-wrap .hidden { display: none; }
 .lobby-wrap input, .lobby-wrap select {
   padding: 6px 8px;
   border: 1px solid #cdbfa9;
