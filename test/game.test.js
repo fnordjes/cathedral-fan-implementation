@@ -75,3 +75,45 @@ test('setup builds correct inventories', () => {
   assert.equal(G.board.cells.length, 10);
   assert.equal(G.board.cells[0].length, 10);
 });
+
+test('malformed move arguments are rejected instead of throwing', () => {
+  const client = Client({ game: Cathedral, numPlayers: 2, debug: false });
+  client.start();
+  const rejected = (name, ...args) => {
+    const before = JSON.stringify(client.getState().G);
+    client.moves[name](...args);
+    assert.equal(JSON.stringify(client.getState().G), before, `${name}(${JSON.stringify(args)})`);
+  };
+
+  rejected('placeCathedral', 0, 4, 0.5);
+  rejected('placeCathedral', 0, '4', '4');
+  rejected('placeCathedral', 0.5, 4, 4);
+  rejected('placeCathedral');
+
+  client.moves.placeCathedral(0, 4, 4);
+  assert.equal(client.getState().ctx.phase, 'main');
+
+  rejected('placePiece', 'nope', 0, 0, 0, 0);
+  rejected('placePiece', 'toString', 0, 0, 0, 0);
+  rejected('placePiece', undefined, 0, 0, 0, 0);
+  rejected('placePiece', 'tavern', 0, 0, 0, 0.5);
+  rejected('placePiece', 'tavern', 0, 0, 0, '0');
+  rejected('placePiece', 'tavern', 0, 0, NaN, 0);
+
+  client.moves.placePiece('tavern', 0, 0, 0, 0);
+  assert.equal(client.getState().G.placedCount.dark, 1);
+});
+
+test('buildings can be placed in browsers without Object.hasOwn', () => {
+  const { hasOwn } = Object;
+  delete Object.hasOwn;
+  try {
+    const client = Client({ game: Cathedral, numPlayers: 2, debug: false });
+    client.start();
+    client.moves.placeCathedral(0, 4, 4);
+    client.moves.placePiece('tavern', 0, 0, 0, 0);
+    assert.equal(client.getState().G.placedCount.dark, 1);
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', { value: hasOwn, writable: true, configurable: true });
+  }
+});

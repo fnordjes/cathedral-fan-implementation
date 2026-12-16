@@ -10,6 +10,7 @@
 // from the explicit build file so it works under Node ESM ("type":"module").
 import pkg from 'boardgame.io/dist/cjs/server.js';
 import { Cathedral } from '../game/cathedral.js';
+import { allowOnlyMoves } from './movesOnly.js';
 
 const { Server, Origins } = pkg;
 
@@ -32,6 +33,8 @@ const server = Server({
     ...extraOrigins,
   ],
 });
+
+allowOnlyMoves(server, Cathedral.name);
 
 server.run(PORT, () => {
   console.log(`Cathedral game server listening on http://localhost:${PORT}`);
