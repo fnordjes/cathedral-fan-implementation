@@ -188,7 +188,8 @@ npm run train -- --opponent self --iters 5 --games 20 --epochs 6
 ```
 
 Options: `--opponent greedy-self|self|greedy`, `--iters`, `--games`, `--epochs`,
-`--epsilon` (exploration), `--evalGames` (0 to skip the vs-greedy eval), `--out`.
+`--epsilon` (exploration), `--evalGames` (0 to skip the vs-greedy eval), `--out`,
+`--seed` (random per run and logged; set it to repeat a run's games).
 Each iteration plays games, labels every visited position with the final outcome
 from that side's perspective, trains the value network, **saves after every
 iteration** (so training is resumable / interruptible), and reports its win-rate

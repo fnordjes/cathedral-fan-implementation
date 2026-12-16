@@ -126,14 +126,16 @@ async function main() {
   if (cmd === 'play') {
     const nameA = flags.agentA || 'greedy';
     const nameB = flags.agentB || 'greedy';
+    // Build the agents first: a bad name or a missing model must not leave a
+    // match with taken seats behind.
+    const agentA = await buildAgent(nameA, 1, netDir, flags);
+    const agentB = await buildAgent(nameB, 2, netDir, flags);
     const { matchID } = await lobby.createMatch('cathedral', { numPlayers: 2 });
     const a = await lobby.joinMatch('cathedral', matchID, { playerID: '0', playerName: `${nameA}-light` });
     const b = await lobby.joinMatch('cathedral', matchID, { playerID: '1', playerName: `${nameB}-dark` });
     console.log(`Match ${matchID} created on ${server}`);
     console.log(`  Light = ${nameA}, Dark = ${nameB}. Spectate it from the web lobby.`);
 
-    const agentA = await buildAgent(nameA, 1, netDir, flags);
-    const agentB = await buildAgent(nameB, 2, netDir, flags);
     const [over] = await Promise.all([
       runBot({ server, matchID, playerID: '0', credentials: a.playerCredentials, agent: agentA }),
       runBot({ server, matchID, playerID: '1', credentials: b.playerCredentials, agent: agentB }),
@@ -146,12 +148,13 @@ async function main() {
     const seat = flags.seat ?? '1';
     const name = flags.agent || 'greedy';
     if (!matchID) throw new Error('--match <matchID> is required for join');
+    // Build the agent first: once joined, the seat stays taken even if we exit.
+    const agent = await buildAgent(name, Number(seat) + 1, netDir, flags);
     const joined = await lobby.joinMatch('cathedral', matchID, {
       playerID: String(seat),
       playerName: `${name}-bot`,
     });
     console.log(`Joined match ${matchID} as seat ${seat} (${name}).`);
-    const agent = await buildAgent(name, Number(seat) + 1, netDir, flags);
     const over = await runBot({
       server,
       matchID,
