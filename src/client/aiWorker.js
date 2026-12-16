@@ -8,12 +8,12 @@
 // continues across moves of the same game like it would in a tournament.
 
 import { makeAgent } from '../ai/agents.js';
-import { mctsRolloutAgent } from '../ai/mcts.js';
+import { fastMctsAgent } from '../ai/fastMcts.js';
 
 // Opponents offered in the browser. Keep in sync with OPPONENTS in App.jsx.
 const FACTORIES = {
   greedy: (seed) => makeAgent('greedy', { seed }),
-  'mcts-r': (seed) => mctsRolloutAgent({ seed }),
+  'mcts-fast': (seed) => fastMctsAgent({ seed, timeMs: 1000 }),
 };
 
 const agents = new Map();

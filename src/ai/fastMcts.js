@@ -1,0 +1,193 @@
+// Monte Carlo Tree Search on the bitboard engine, with a time limit.
+//
+// Same method as mcts.js in rollout mode (PUCT, greedy-formula priors, only the
+// topK moves per node, "biggest piece that fits" playouts), but fast enough to
+// search far more per move. Browser-safe: no Node APIs, no TensorFlow.
+//
+// topK and marginScale were chosen by matches at 2000 playouts per move, about
+// what a second gives; see docs/ai-scoring-notes.md.
+
+import * as fast from './fastEngine.js';
+import { WEIGHTS } from './agents.js';
+import { makeRng } from './rng.js';
+
+const BUFFER = 4000; // more than one colour's placements
+const EVAL_SCALE = 15;
+
+// Piece types grouped by size, largest first.
+const BY_SIZE = [...new Set(fast.SIZE_OF)]
+  .sort((a, b) => b - a)
+  .map((size) => fast.SIZE_OF.flatMap((s, type) => (s === size ? [type] : [])));
+
+export function fastMctsAgent({
+  timeMs = 1000, // stop after this long...
+  simulations = Infinity, // ...or after this many playouts
+  topK = 15,
+  cPuct = 1.5,
+  priorTau = 0.4,
+  marginScale = 8, // a playout counts as tanh(margin / marginScale); 0: win/draw/loss
+  weights = WEIGHTS.greedy,
+  seed = 1,
+  name = 'mcts-fast',
+} = {}) {
+  if (!Number.isFinite(timeMs) && !Number.isFinite(simulations)) {
+    throw new Error('fastMctsAgent needs a time or a simulation limit');
+  }
+  const rng = makeRng(seed);
+  const moves = new Int32Array(BUFFER);
+  const values = new Float64Array(BUFFER);
+  const play = new Int32Array(fast.STATE_SIZE);
+
+  // Result for light: +1 / 0 / -1, or graded by the margin.
+  function result(s) {
+    const margin = fast.remaining(s, 1) - fast.remaining(s, 0);
+    return marginScale ? Math.tanh(margin / marginScale) : Math.sign(margin);
+  }
+
+  // A random placement of the largest piece size that still fits, or -1.
+  function bigMove(s, c) {
+    const { first } = fast.TABLES[c];
+    for (const group of BY_SIZE) {
+      let total = 0;
+      for (const type of group) if (fast.countOf(s, c, type)) total += first[type + 1] - first[type];
+      if (!total) continue;
+      for (let t = 0; t < 12; t++) {
+        let k = rng.int(total);
+        for (const type of group) {
+          if (!fast.countOf(s, c, type)) continue;
+          const len = first[type + 1] - first[type];
+          if (k < len) {
+            if (fast.isLegal(s, c, first[type] + k)) return first[type] + k;
+            break;
+          }
+          k -= len;
+        }
+      }
+      let n = 0;
+      for (const type of group) n = fast.legalOfType(s, c, type, moves, n);
+      if (n) return moves[rng.int(n)];
+    }
+    return -1;
+  }
+
+  function playout(state, toMove) {
+    play.set(state);
+    let c = toMove;
+    for (let passed = false; ; c = 1 - c) {
+      const p = bigMove(play, c);
+      if (p >= 0) {
+        fast.play(play, c, p);
+        passed = false;
+      } else if (passed) {
+        return result(play); // neither side can move
+      } else {
+        passed = true;
+      }
+    }
+  }
+
+  const makeNode = (state, toMove) => ({ state, toMove, moves: null, P: null, N: null, W: null, children: null, total: 0 });
+
+  function expand(node) {
+    const { state, toMove } = node;
+    const n = fast.legalPlacements(state, toMove, moves);
+    fast.evaluateMoves(state, toMove, moves, n, weights, values);
+
+    // Keep the topK best. Early on every placement of a 5-square piece rates the
+    // same, so ties are broken at random rather than by list order.
+    const keep = [];
+    for (let i = 0; i < n; i++) {
+      const v = values[i] + rng() * 1e-6;
+      if (keep.length === topK && v <= keep[topK - 1].v) continue;
+      let at = keep.length;
+      while (at > 0 && keep[at - 1].v < v) at--;
+      keep.splice(at, 0, { p: moves[i], v });
+      if (keep.length > topK) keep.pop();
+    }
+    const q = keep.map((k) => Math.tanh(k.v / EVAL_SCALE));
+    const exps = q.map((v) => Math.exp((v - q[0]) / priorTau));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    node.moves = keep.map((k) => k.p);
+    node.P = exps.map((e) => e / sum);
+    node.N = new Array(keep.length).fill(0);
+    node.W = new Array(keep.length).fill(0);
+    node.children = new Array(keep.length).fill(null);
+  }
+
+  function select(node) {
+    const explore = cPuct * Math.sqrt(Math.max(1, node.total));
+    let best = 0;
+    let bestScore = -Infinity;
+    for (let a = 0; a < node.moves.length; a++) {
+      const n = node.N[a];
+      const score = (n ? node.W[a] / n : 0) + (explore * node.P[a]) / (1 + n);
+      if (score > bestScore) {
+        bestScore = score;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  function simulate(root) {
+    const nodes = [];
+    const edges = [];
+    let node = root;
+    let light; // the value for light
+    for (;;) {
+      if (node.toMove === -1) {
+        light = result(node.state);
+        break;
+      }
+      if (!node.moves) {
+        expand(node);
+        light = playout(node.state, node.toMove);
+        break;
+      }
+      const a = select(node);
+      nodes.push(node);
+      edges.push(a);
+      if (!node.children[a]) {
+        const state = node.state.slice();
+        fast.play(state, node.toMove, node.moves[a]);
+        node.children[a] = makeNode(state, fast.nextMover(state, node.toMove));
+      }
+      node = node.children[a];
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const a = edges[i];
+      nodes[i].N[a]++;
+      nodes[i].total++;
+      nodes[i].W[a] += nodes[i].toMove === 0 ? light : -light;
+    }
+  }
+
+  return {
+    name,
+    lastSimulations: 0,
+    async act(state, color, phase, legal) {
+      if (phase === 'placeCathedral') return rng.pick(legal);
+      if (legal.length === 1) return legal[0];
+      const c = fast.COLORS.indexOf(color);
+      const root = makeNode(fast.fromSnapshot(state), c);
+      const end = performance.now() + timeMs;
+      let sims = 0;
+      do simulate(root);
+      while (++sims < simulations && performance.now() < end);
+      this.lastSimulations = sims;
+
+      let best = -1;
+      let bestScore = -Infinity;
+      for (let a = 0; a < root.moves.length; a++) {
+        const score = root.N[a] ? root.W[a] / root.N[a] : -Infinity;
+        if (score > bestScore) {
+          bestScore = score;
+          best = a;
+        }
+      }
+      const m = fast.TABLES[c].list[root.moves[Math.max(0, best)]];
+      const id = fast.TYPES[m.type];
+      return legal.find((l) => l.pieceId === id && l.oi === m.oi && l.ox === m.ox && l.oy === m.oy);
+    },
+  };
+}

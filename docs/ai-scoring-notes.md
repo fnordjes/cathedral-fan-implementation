@@ -176,6 +176,28 @@ blind to shape fit. What separated the human games from bot play is more
 likely the multi-move plans (setting up pockets, forcing replies) and the
 capture threats from section 2, which remain untested.
 
+## Experiment: more search (2026-12-16)
+
+`mcts-fast` runs the `mcts-r` method on a bitboard engine. Won-lost-drawn and
+average margin with its 95% range, alternating colours, 112 games per row:
+
+| vs mcts-r (80 sims) | W-L-D | Avg margin |
+|---|---|---|
+| 80 playouts, same settings (control) | 49-52-11 | -0.60 ±1.34 |
+| 2000, topK 5 | 72-26-14 | +2.65 ±1.04 |
+| 2000, topK 5, margin | 78-21-13 | +4.96 ±1.16 |
+| 2000, topK 15 | 90-17-5 | +4.85 ±1.18 |
+| 2000, topK 15, margin | 89-17-6 | +7.47 ±1.12 |
+| 2000, topK 40, margin | 89-21-2 | +8.11 ±1.26 |
+| fresh games: 2000, topK 15, margin (the default) | 90-16-6 | +7.49 ±1.16 |
+| fresh games: 2000, topK 40, margin | 95-12-5 | +8.19 ±1.29 |
+| fresh games: 1000, topK 15, margin | 94-10-8 | +6.62 ±1.00 |
+
+- topK 40 vs 15 head-to-head: 116-91-17, +0.68 ±0.81, so not settled.
+- "Margin" values a playout as tanh(margin / 8) instead of win or loss.
+- Re-tuning greedy's territory and oppSpace weights (16 combinations) found
+  nothing better: the best of them lost 440-480-80 over 1000 fresh games.
+
 ## How to measure changes
 
 What worked for the `topK` change (commit aee3019):

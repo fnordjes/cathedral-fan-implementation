@@ -8,7 +8,7 @@ import CathedralBoard from './Board.jsx';
 // Opponents for "Play vs computer". Keys must exist in aiWorker.js FACTORIES.
 const OPPONENTS = [
   { id: 'greedy', label: 'Greedy', hint: 'fast' },
-  { id: 'mcts-r', label: 'MCTS', hint: 'stronger, a little slower' },
+  { id: 'mcts-fast', label: 'MCTS', hint: 'stronger, 1 s per move' },
 ];
 
 // The game server's address (online mode). Override with VITE_SERVER.
