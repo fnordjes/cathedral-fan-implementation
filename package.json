@@ -16,7 +16,7 @@
     "tournament": "node src/ai/tournament.js",
     "train": "node src/ai/train.js",
     "netbot": "node src/ai/netbot.js",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "dependencies": {
     "@tensorflow/tfjs": "^4.22.0",
