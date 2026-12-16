@@ -7,7 +7,8 @@
 // complete or cut off after any move; the side to move is analysed.
 //   --time     seconds to think (default 30)
 //   --top      how many moves to print (default 8)
-//   --width    moves searched per position (default: by the number of legal moves)
+//   --width    moves searched per position at first (default: by the number of
+//              legal moves); it grows once the search reaches the end of the game
 //   --move     only look at the move to these squares; repeatable
 //   --replies  once the game is solved: how many replies hold the result
 //
@@ -78,7 +79,9 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
   const buf = new Int32Array(4000);
   const values = new Float64Array(4000);
   let table = new Map();
-  let complete = true; // false once a position was estimated or a move left out
+  let moveLimit = width;
+  let estimated = false; // a position was judged before the game was over
+  let trimmed = false; // a move was left out
 
   const margin = (s, c) => fast.remaining(s, 1 - c) - fast.remaining(s, c);
 
@@ -129,7 +132,7 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
     }
     moves.sort((a, b) => b.v - a.v);
     if (moves.length <= limit) return moves;
-    complete = false;
+    trimmed = true;
     return moves.slice(0, limit);
   }
 
@@ -154,7 +157,7 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
   function search(s, c, depth, alpha, beta) {
     if (performance.now() > end) throw new TimeUp();
     if (depth === 0) {
-      complete = false;
+      estimated = true;
       return estimate(s, c);
     }
     const key = keyOf(s, c, depth);
@@ -162,7 +165,7 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
     if (known && (known.bound === 0 || (known.bound > 0 ? known.v >= beta : known.v <= alpha))) return known.v;
     let best = -Infinity;
     let a = alpha;
-    for (const { p } of ordered(s, c, width)) {
+    for (const { p } of ordered(s, c, moveLimit)) {
       const v = afterMove(s, c, p, depth - 1, a, beta);
       if (v > best) best = v;
       if (v > a) a = v;
@@ -178,9 +181,10 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
     if (only) moves = moves.filter((m) => only.includes(m.p));
     let result = { moves, depth: 0, solved: false };
     try {
-      for (let depth = 1; !result.solved; depth++) {
+      for (let depth = 1; !result.solved; ) {
         table = new Map();
-        complete = true;
+        estimated = false;
+        trimmed = false;
         let best = -Infinity;
         const found = [];
         for (const { p } of result.moves) {
@@ -190,7 +194,10 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
           best = Math.max(best, v);
         }
         found.sort((a, b) => b.v - a.v);
-        result = { moves: found, depth, solved: complete };
+        result = { moves: found, depth, solved: !estimated && !trimmed };
+        // Going deeper is pointless once every line ends the game: look at more moves.
+        if (estimated) depth++;
+        else moveLimit *= 2;
       }
     } catch (e) {
       if (!(e instanceof TimeUp)) throw e;
@@ -204,6 +211,7 @@ export function createSearch({ seconds = Infinity, width = Infinity } = {}) {
     const next = s.slice();
     fast.play(next, c, p);
     if (fast.nextMover(next, c) !== 1 - c) return null;
+    moveLimit = Infinity; // the counts must be exact
     try {
       const replies = ordered(next, 1 - c, Infinity);
       const holds = replies.filter((r) => afterMove(next, 1 - c, r.p, Infinity, -value - 0.2, -value - 0.1) > -value - 0.15);

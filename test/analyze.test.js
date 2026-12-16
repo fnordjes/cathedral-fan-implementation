@@ -98,9 +98,16 @@ test('analyse finds the only good moves, and which replies hold', () => {
   assert.equal(replies.holds.length, 10);
 });
 
-test('a narrowed or unfinished search does not claim to be solved', () => {
+test('a narrow search widens once it reaches the end of the game, until it is solved', () => {
   const { state, toMove } = readGame(upTo(19));
-  assert.equal(createSearch({ width: 2, seconds: 0.3 }).analyse(state, toMove).solved, false);
+  const full = createSearch().analyse(state, toMove);
+  const r = createSearch({ width: 1, seconds: 20 }).analyse(state, toMove);
+  assert.ok(r.solved);
+  assert.ok(r.depth <= 18, `depth ${r.depth} is deeper than the game can last`);
+  assert.equal(r.moves[0].v + 0, full.moves[0].v + 0);
+});
+
+test('an unfinished search does not claim to be solved', () => {
   const early = readGame(upTo(9));
   const r = createSearch({ width: 5, seconds: 0.5 }).analyse(early.state, early.toMove);
   assert.equal(r.solved, false);
