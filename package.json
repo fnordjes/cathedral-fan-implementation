@@ -16,6 +16,7 @@
     "tournament": "node src/ai/tournament.js",
     "train": "node src/ai/train.js",
     "netbot": "node src/ai/netbot.js",
+    "analyze": "node src/ai/analyze.js",
     "test": "node --test"
   },
   "dependencies": {
