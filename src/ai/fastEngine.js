@@ -405,3 +405,11 @@ export function usesArea(c, p, area) {
   const o = p * 4;
   return ((m[o] & area[0]) | (m[o + 1] & area[1]) | (m[o + 2] & area[2]) | (m[o + 3] & area[3])) !== 0;
 }
+
+// Does placement p use any of `c`'s own claimed squares?
+export function usesOwnTerritory(s, c, p) {
+  const m = TABLES[c].mask;
+  const o = p * 4;
+  const t = TER + 4 * c;
+  return ((m[o] & s[t]) | (m[o + 1] & s[t + 1]) | (m[o + 2] & s[t + 2]) | (m[o + 3] & s[t + 3])) !== 0;
+}
