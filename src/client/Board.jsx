@@ -71,6 +71,33 @@ function MoveLog({ history, onHighlight }) {
   );
 }
 
+// Read-only view of the pieces one side still has to place.
+function StockView({ title, stock, color }) {
+  const counts = {};
+  for (const p of stock) counts[p.id] = (counts[p.id] || 0) + 1;
+  return (
+    <div className="stock-view">
+      <h4>
+        {title} <span className="muted">({scoreOf(stock)} sq left)</span>
+      </h4>
+      <div className="stock-grid">
+        {Object.keys(ROSTER).map((id) => {
+          const count = counts[id] || 0;
+          return (
+            <div key={id} className={`stock-piece ${count === 0 ? 'empty' : ''}`} title={PIECE_NAMES[id]}>
+              <PieceGlyph shape={pieceOrientations(id, color)[0]} color={color} cell={7} />
+              <span className="tray-name">
+                {PIECE_NAMES[id]}
+                {count > 1 && <> ×{count}</>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function scoreOf(stock) {
   return stock.reduce((s, p) => s + (p.size ?? pieceSize(p.id)), 0);
 }
@@ -296,6 +323,8 @@ export default function CathedralBoard({
     turnMsg = `${currentColor === 'light' ? 'Light' : 'Dark'} to move`;
   }
 
+  const otherColor = myColor === 'light' ? 'dark' : 'light';
+
   // remaining counts per piece id for my colour
   const myCounts = {};
   if (myColor) {
@@ -430,12 +459,22 @@ export default function CathedralBoard({
                 Pieces rotate but cannot be flipped. Hover the board to preview; green = legal.
               </p>
             </div>
+
+            <StockView
+              title={`Opponent's pieces (${otherColor})`}
+              stock={G.stock[otherColor]}
+              color={otherColor}
+            />
           </>
         ) : (
-          <div className="controls">
-            <h3>Spectator</h3>
-            <p className="muted">You are watching this match. Scores update live.</p>
-          </div>
+          <>
+            <div className="controls">
+              <h3>Spectator</h3>
+              <p className="muted">You are watching this match. Scores update live.</p>
+            </div>
+            <StockView title="Light's pieces" stock={G.stock.light} color="light" />
+            <StockView title="Dark's pieces" stock={G.stock.dark} color="dark" />
+          </>
         )}
 
         <MoveLog history={G.history} onHighlight={setLogHl} />
