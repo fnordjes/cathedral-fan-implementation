@@ -14,6 +14,10 @@ const OPPONENTS = [
 // The game server's address (online mode). Override with VITE_SERVER.
 const SERVER = import.meta.env.VITE_SERVER || `http://${window.location.hostname}:8000`;
 
+// A static host (GitHub Pages) has no game server, so that build (.env.pages)
+// leaves online mode out.
+const ONLINE = import.meta.env.VITE_ONLINE !== 'off';
+
 // A fully local game: two clients share one in-memory transport. The human
 // drives their seat's client; the AI seat is driven inside CathedralBoard via
 // the chosen agent, dispatching through the other client's moves.
@@ -126,14 +130,16 @@ export default function App() {
       <header className="app-header">
         <h1>Cathedral</h1>
         <p className="tagline">the game of the medieval city</p>
-        <nav className="mode-nav">
-          <button className={mode === 'ai' ? 'active' : ''} onClick={() => setMode('ai')}>
-            Play vs computer
-          </button>
-          <button className={mode === 'online' ? 'active' : ''} onClick={() => setMode('online')}>
-            Play online
-          </button>
-        </nav>
+        {ONLINE ? (
+          <nav className="mode-nav">
+            <button className={mode === 'ai' ? 'active' : ''} onClick={() => setMode('ai')}>
+              Play vs computer
+            </button>
+            <button className={mode === 'online' ? 'active' : ''} onClick={() => setMode('online')}>
+              Play online
+            </button>
+          </nav>
+        ) : null}
       </header>
 
       <main className="lobby-wrap">

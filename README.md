@@ -103,6 +103,13 @@ VITE_SERVER=http://your-host:8000 npm run client
 CATHEDRAL_ORIGINS=http://your-client-host:5173 npm run server
 ```
 
+## GitHub Pages
+
+Every push to `main` runs the tests, builds the client with `npm run build:pages` and publishes it
+(`.github/workflows/pages.yml`). A static page has no game server, so that build leaves out
+**Play online**; playing against the computer runs entirely in the browser. In the repository settings,
+**Pages > Source** must be set to **GitHub Actions**.
+
 ## Tests
 
 ```bash
